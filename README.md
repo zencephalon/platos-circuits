@@ -14,12 +14,12 @@ Every notebook loads **one model at a time** in `bfloat16` (~15–16 GB VRAM), e
 
 ## Experiment Ladder
 
-| Notebook | Phase | Core Test |
-|---|---|---|
-| [`notebooks/00_baseline_and_sink.ipynb`](notebooks/00_baseline_and_sink.ipynb) | **Phase 0** | CounterFact `no_bos` vs `nl_bos` sink check, PR/CKA diagnostics, online entity swap baseline, and cached $R_{\text{entity}}$ maps |
-| [`notebooks/01_control_flow_rotation.ipynb`](notebooks/01_control_flow_rotation.ipynb) | **Phase 1 (Rung 1)** | Cosine alignment & causal rank-1 weight ablation (`W - alpha u u^T W`) of rotated bug-detection and backtracking-pivot directions under $R_{\text{entity}}$ vs $R_{\text{proc}}$ vs random/shuffled controls |
-| [`notebooks/02_code_state_tracking.ipynb`](notebooks/02_code_state_tracking.ipynb) | **Phase 2 (Rung 2)** | Counterfactual multi-step Python execution state swaps (unmasked vs KV-masked), OOD operator/branch transfer (`R_entity` vs `R_code`), and missed-execution rescue |
-| [`notebooks/03_procedural_imprint.ipynb`](notebooks/03_procedural_imprint.ipynb) | **Phase 3 (Rung 3)** | Permanent Woodbury null-space imprinting (`W_down` vs `W_o` vs joint `W_down + W_o`), single-phrasing vs variable-renamed key averaging, and unrelated preservation |
+| Notebook | Phase | Colab | Core Test |
+|---|---|---|---|
+| [`00_baseline_and_sink.ipynb`](notebooks/00_baseline_and_sink.ipynb) | **Phase 0** | [Open in Colab](https://colab.research.google.com/github/zencephalon/platos-circuits/blob/main/notebooks/00_baseline_and_sink.ipynb) | CounterFact `no_bos` vs `nl_bos` sink check, PR/CKA diagnostics, online entity swap baseline, and cached $R_{\text{entity}}$ maps |
+| [`01_control_flow_rotation.ipynb`](notebooks/01_control_flow_rotation.ipynb) | **Phase 1 (Rung 1)** | [Open in Colab](https://colab.research.google.com/github/zencephalon/platos-circuits/blob/main/notebooks/01_control_flow_rotation.ipynb) | Cosine alignment & causal rank-1 weight ablation (`W - alpha u u^T W`) of rotated bug-detection and backtracking-pivot directions under $R_{\text{entity}}$ vs $R_{\text{proc}}$ vs random/shuffled controls |
+| [`02_code_state_tracking.ipynb`](notebooks/02_code_state_tracking.ipynb) | **Phase 2 (Rung 2)** | [Open in Colab](https://colab.research.google.com/github/zencephalon/platos-circuits/blob/main/notebooks/02_code_state_tracking.ipynb) | Counterfactual multi-step Python execution state swaps (unmasked vs KV-masked), OOD operator/branch transfer (`R_entity` vs `R_code`), and missed-execution rescue |
+| [`03_procedural_imprint.ipynb`](notebooks/03_procedural_imprint.ipynb) | **Phase 3 (Rung 3)** | [Open in Colab](https://colab.research.google.com/github/zencephalon/platos-circuits/blob/main/notebooks/03_procedural_imprint.ipynb) | Permanent Woodbury null-space imprinting (`W_down` vs `W_o` vs joint `W_down + W_o`), single-phrasing vs variable-renamed key averaging, and unrelated preservation |
 
 ## Local CPU Setup & Unit Tests
 
