@@ -57,6 +57,8 @@ class LM:
 
     def free(self) -> None:
         """Release model weights from GPU VRAM."""
+        if hasattr(self, "blocks"):
+            self.blocks = None
         if hasattr(self, "model") and self.model is not None:
             del self.model
             self.model = None
