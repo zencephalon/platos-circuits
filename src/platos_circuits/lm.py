@@ -7,6 +7,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
+import transformers
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 
@@ -41,9 +42,11 @@ class LM:
         self.set_sink_mode(sink_mode)
 
         load_dtype = dtype if self.device.type == "cuda" else torch.float32
+        ver_parts = [int(p) for p in transformers.__version__.split(".")[:2] if p.isdigit()]
+        dtype_kw = "dtype" if tuple(ver_parts) >= (4, 56) else "torch_dtype"
         self.model = AutoModelForCausalLM.from_pretrained(
             model_id_or_path,
-            dtype=load_dtype,
+            **{dtype_kw: load_dtype},
             attn_implementation=attn_implementation if self.device.type == "cuda" else "eager",
         ).eval().to(self.device)
         self.blocks = self.model.model.layers
