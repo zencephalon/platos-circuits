@@ -1,0 +1,7 @@
+torch>=2.4.0
+transformers>=4.48.0
+numpy>=1.26.0
+matplotlib>=3.9.0
+sentencepiece
+protobuf
+accelerate
