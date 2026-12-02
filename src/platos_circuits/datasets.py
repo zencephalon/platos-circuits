@@ -84,10 +84,28 @@ class CodeTracePair:
     var_names: Tuple[str, ...]     # variable names used (for clean renaming paraphrases)
 
 
+_CODE_FEW_SHOT_HEADER = (
+    "# Example 1\n"
+    "x0 = 2\n"
+    "y0 = x0 + 3\n"
+    "print(y0)\n"
+    "# Output:\n"
+    "5\n\n"
+    "# Example 2\n"
+    "x0 = 6\n"
+    "y0 = x0 - 2\n"
+    "print(y0)\n"
+    "# Output:\n"
+    "4\n\n"
+    "# Program\n"
+)
+
+
 def _format_code_prompt(lines: Sequence[str]) -> str:
     body = "\n".join(lines)
-    # Trailing newline before digit prevents BPE space-digit merges across Qwen/Llama tokenizers.
-    return f"```python\n{body}\n```\nOutput (single integer):\n"
+    # 2-shot completion format with trailing newline before digit prevents prose/fence prefixes
+    # and avoids BPE space-digit merges across Qwen/Llama tokenizers.
+    return f"{_CODE_FEW_SHOT_HEADER}{body}\n# Output:\n"
 
 
 def _make_linear_pair(
@@ -123,8 +141,9 @@ def _make_linear_pair(
             lines_b = [f"{v1} = {init_b}", *lines_a[1:]]
             pa = _format_code_prompt(lines_a)
             pb = _format_code_prompt(lines_b)
-            s_a = pa.index(lines_a[0])
-            s_b = pb.index(lines_b[0])
+            prog_off = len(_CODE_FEW_SHOT_HEADER)
+            s_a = pa.index(lines_a[0], prog_off)
+            s_b = pb.index(lines_b[0], prog_off)
             return CodeTracePair(
                 pair_id=pair_id,
                 split="train_linear",
@@ -180,8 +199,9 @@ def _make_ood_branch_pair(
             lines_b = [f"{v1} = {init_b}", *lines_a[1:]]
             pa = _format_code_prompt(lines_a)
             pb = _format_code_prompt(lines_b)
-            s_a = pa.index(lines_a[0])
-            s_b = pb.index(lines_b[0])
+            prog_off = len(_CODE_FEW_SHOT_HEADER)
+            s_a = pa.index(lines_a[0], prog_off)
+            s_b = pb.index(lines_b[0], prog_off)
             return CodeTracePair(
                 pair_id=pair_id,
                 split="ood_branch",
@@ -236,8 +256,9 @@ def _make_hard_multistep_pair(
             lines_b = [f"{v1} = {init_b}", *lines_a[1:]]
             pa = _format_code_prompt(lines_a)
             pb = _format_code_prompt(lines_b)
-            s_a = pa.index(lines_a[0])
-            s_b = pb.index(lines_b[0])
+            prog_off = len(_CODE_FEW_SHOT_HEADER)
+            s_a = pa.index(lines_a[0], prog_off)
+            s_b = pb.index(lines_b[0], prog_off)
             return CodeTracePair(
                 pair_id=pair_id,
                 split="hard_multistep",
@@ -292,15 +313,22 @@ def rename_code_variants(
         ("w0", "w1", "w2"),
     ]
     rng.shuffle(candidate_sets)
+    prog_marker = "# Program\n"
+    if prog_marker in prompt:
+        head, body = prompt.split(prog_marker, 1)
+        head = head + prog_marker
+    else:
+        head, body = "", prompt
+
     variants: List[str] = []
     for new_vars in candidate_sets[:n_variants]:
-        # Replace via temporary placeholders to prevent collisions
-        tmp = prompt
+        # Replace via temporary placeholders inside # Program only to prevent collisions
+        tmp = body
         for i, old_v in enumerate(var_names):
             tmp = re.sub(rf"\b{re.escape(old_v)}\b", f"__VAR_{i}__", tmp)
         for i, new_v in enumerate(new_vars[: len(var_names)]):
             tmp = tmp.replace(f"__VAR_{i}__", new_v)
-        variants.append(tmp)
+        variants.append(head + tmp)
     return variants
 
 

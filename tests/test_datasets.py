@@ -15,8 +15,8 @@ from platos_circuits.datasets import (
 
 
 def _exec_prompt_code(prompt: str) -> str:
-    m = re.search(r"```python\n(.*?)\n```", prompt, flags=re.S)
-    assert m is not None, f"Missing python block in:\n{prompt}"
+    m = re.search(r"# Program\n(.*?)\n# Output:\n", prompt, flags=re.S)
+    assert m is not None, f"Missing # Program block in:\n{prompt}"
     code = m.group(1)
     buf = io.StringIO()
     with redirect_stdout(buf):
