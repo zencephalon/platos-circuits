@@ -1,0 +1,61 @@
+{
+  "model_a": "Qwen/Qwen2.5-Coder-3B-Instruct",
+  "model_b": "unsloth/Llama-3.2-3B-Instruct",
+  "dtype": "torch.float16",
+  "n_layers_a": 36,
+  "n_layers_b": 28,
+  "d_a": 2048,
+  "d_b": 3072,
+  "n_train_anchors": 665,
+  "n_unseen_pairs": 146,
+  "sink_report_a": {
+    "no_bos": {
+      "participation_ratio": 1.5063985586166382,
+      "outlier_anisotropy": 47.91197888637153,
+      "raw_interference": 0.08390748500823975,
+      "whitened_interference": 0.0222958754748106,
+      "all_finite": true
+    },
+    "nl_bos": {
+      "participation_ratio": 65.8738021850586,
+      "outlier_anisotropy": 6.000408914107727,
+      "raw_interference": 0.08534912765026093,
+      "whitened_interference": 0.017947480082511902,
+      "all_finite": true
+    }
+  },
+  "diag_b": {
+    "participation_ratio": 64.88150024414062,
+    "outlier_anisotropy": 6.324974160052973,
+    "raw_interference": 0.08995363861322403,
+    "whitened_interference": 0.03627984970808029
+  },
+  "cka_mid": 0.8490193486213684,
+  "swap_results": {
+    "unwhitened": {
+      "mean": 0.6301369863013698,
+      "lo": 0.547945205479452,
+      "hi": 0.7054794520547946,
+      "n": 146
+    },
+    "whitened_0.5": {
+      "mean": 0.6232876712328768,
+      "lo": 0.547945205479452,
+      "hi": 0.6986301369863014,
+      "n": 146
+    },
+    "shuffled": {
+      "mean": 0.03424657534246575,
+      "lo": 0.00684931506849315,
+      "hi": 0.0684931506849315,
+      "n": 146
+    }
+  },
+  "mcnemar_p": 6.617444900424198e-24,
+  "mcnemar_win_lose": [
+    88,
+    2
+  ],
+  "gate_go": true,
+  "elapsed_sec": 237.6
+}

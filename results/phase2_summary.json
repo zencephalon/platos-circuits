@@ -1,0 +1,107 @@
+{
+  "acc_a": {
+    "train_linear": {
+      "a": 0.964,
+      "b": 0.98,
+      "both": 0.952
+    },
+    "ood_branch": {
+      "a": 0.21,
+      "b": 0.155,
+      "both": 0.015
+    },
+    "hard_multistep": {
+      "a": 0.06,
+      "b": 0.064,
+      "both": 0.0
+    }
+  },
+  "acc_b": {
+    "train_linear": {
+      "a": 0.612,
+      "b": 0.588,
+      "both": 0.412
+    },
+    "ood_branch": {
+      "a": 0.125,
+      "b": 0.125,
+      "both": 0.005
+    },
+    "hard_multistep": {
+      "a": 0.152,
+      "b": 0.148,
+      "both": 0.0
+    }
+  },
+  "cka_code": 0.5890994071960449,
+  "principal_angles_entity_vs_code": {
+    "frobenius_cosine": 0.0005992953822719646,
+    "mean_principal_angle_deg": 85.04368686308887,
+    "median_principal_angle_deg": 85.62174461945743,
+    "min_principal_angle_deg": 69.2614184162466
+  },
+  "ood_mode": "donor_both",
+  "ood_n": 3,
+  "ood_results": {
+    "R_entity_unmasked": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "R_entity_masked": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "R_code_unmasked": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "R_code_masked": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "R_code_shuf_unmasked": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "R_code_shuf_masked": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    }
+  },
+  "ood_mcnemar_p": 1.0,
+  "rescue_n": 91,
+  "rescue_results": {
+    "R_entity": {
+      "mean": 0.01098901098901099,
+      "lo": 0.0,
+      "hi": 0.03296703296703297,
+      "n": 91
+    },
+    "R_code": {
+      "mean": 0.12087912087912088,
+      "lo": 0.054945054945054944,
+      "hi": 0.18681318681318682,
+      "n": 91
+    },
+    "R_code_shuf": {
+      "mean": 0.10989010989010989,
+      "lo": 0.04395604395604396,
+      "hi": 0.17582417582417584,
+      "n": 91
+    }
+  },
+  "gate_phase3": false,
+  "elapsed_sec": 252.0
+}
