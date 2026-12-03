@@ -190,10 +190,36 @@ def main(out_path: Path = Path("/content/phase2b_and_3_summary.json")) -> dict:
         pres_tgts = [bta_te[i] for i in pres_idx]
         bg_texts = [tr_pairs[i].prompt_a for i in range(180)] + [tr_pairs[i].prompt_b for i in range(70)]
 
-        K_bg_mlp, K_bg_attn = {}, {}
-        for lb in layers_b:
-            K_bg_mlp[lb], _ = lm_b.extract_layer_keys_and_resid(bg_texts, lb, target="mlp", batch_size=32)
-            K_bg_attn[lb], _ = lm_b.extract_layer_keys_and_resid(bg_texts, lb, target="attn", batch_size=32)
+        # Extract background keys for all layers in ONE pass per target (18x faster than per-layer loops)
+        def extract_multi_keys(lm: LM, texts, layers, target: str, batch_size: int = 32):
+            d_in = lm.d_ff if target == "mlp" else lm.d_attn_in
+            out = {l: torch.empty((len(texts), d_in), dtype=torch.float32) for l in layers}
+            for st in range(0, len(texts), batch_size):
+                batch = texts[st : st + batch_size]
+                bsz = len(batch)
+                enc = lm.tok([lm.full_text(t) for t in batch], padding=True, return_tensors="pt").to(lm.device)
+                pos_t = enc["attention_mask"].sum(dim=1) - 1
+                rows_t = torch.arange(bsz, device=lm.device)
+                handles = []
+                def make_pre(l_idx: int):
+                    def pre(_m, inp):
+                        out[l_idx][st : st + bsz] = inp[0][rows_t, pos_t].float().cpu()
+                    return pre
+                try:
+                    for l_idx in layers:
+                        mod = lm.blocks[l_idx].mlp.down_proj if target == "mlp" else lm.blocks[l_idx].self_attn.o_proj
+                        handles.append(mod.register_forward_pre_hook(make_pre(l_idx)))
+                    with torch.inference_mode():
+                        lm.model.model(**enc, use_cache=False)
+                finally:
+                    for hd in handles:
+                        hd.remove()
+            return out
+
+        print("[P3] Extracting background keys (MLP + Attn, 1 pass each)...", flush=True)
+        K_bg_mlp = extract_multi_keys(lm_b, bg_texts, layers_b, target="mlp", batch_size=32)
+        K_bg_attn = extract_multi_keys(lm_b, bg_texts, layers_b, target="attn", batch_size=32)
+        print(f"[P3] Background keys ready ({time.time()-t0:.1f}s)", flush=True)
 
         target_H = {lb: maps_wh[lb].map_states(H_a_ed[:, slot_a[la]]) for la, lb in lp}
         perm = list(range(m))
@@ -217,6 +243,7 @@ def main(out_path: Path = Path("/content/phase2b_and_3_summary.json")) -> dict:
             ("both_multivariant", "both", target_H, vgroups),
             ("mlp_shuffled_ctrl", "mlp", target_H_shuf, None),
         ]:
+            print(f"[P3] Running ablation: {cname} (mode={mode})...", flush=True)
             snap = woodbury_consolidate(
                 lm_b,
                 edit_texts=edit_texts,
