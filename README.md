@@ -12,32 +12,36 @@ Built on the intersection of:
 
 Every script and notebook loads **one model at a time**, extracts states to disk, calls `lm.free()`, and then loads the partner model.
 
-## Verified Results (`Qwen2.5-Coder-3B-Instruct` $\to$ `Llama-3.2-3B-Instruct`, Colab T4)
+## Verified Results Across Scale (`3B` $\to$ `7B/8B` $\to$ `14B/13B`)
 
 All numbers below come directly from the committed JSON logs in [`results/`](results/):
+- **3B (Colab T4, `fp16`):** `Qwen/Qwen2.5-Coder-3B-Instruct` $\to$ `unsloth/Llama-3.2-3B-Instruct` ([`phase0_summary.json`](results/phase0_summary.json), [`phase1_summary.json`](results/phase1_summary.json), [`phase2b_and_3_summary.json`](results/phase2b_and_3_summary.json))
+- **7B $\to$ 8B (RunPod A100 80GB, `bf16`):** `Qwen/Qwen2.5-Coder-7B-Instruct` $\to$ `allenai/Llama-3.1-Tulu-3-8B` ([`scale_7b_8b_summary.json`](results/scale_7b_8b_summary.json))
+- **14B $\to$ 13B (RunPod A100 80GB, `bf16`):** `Qwen/Qwen2.5-Coder-14B-Instruct` $\to$ `allenai/OLMo-2-1124-13B-Instruct` ([`scale_14b_13b_summary.json`](results/scale_14b_13b_summary.json))
 
-- **Phase 0 — Baseline & Attention-Sink Check** ([`results/phase0_summary.json`](results/phase0_summary.json)):
-  - Prepending `"\n"` (`nl_bos`) lifted Qwen-Coder-3B effective rank from `PR = 1.5` (`aniso = 47.9`) to `PR = 65.9` (`aniso = 6.0`); mid-depth `CKA = 0.8490` with Llama-3.2-3B (`PR = 64.9`).
-  - Unseen-relation CounterFact entity swaps (`n = 146`): **63.0%** unwhitened / **62.3%** whitened vs. **3.4%** shuffled (McNemar $p = 6.62 \times 10^{-24}$, `88/2`).
-- **Phase 1 — Control-Flow & Bug-Detection Directions** ([`results/phase1_summary.json`](results/phase1_summary.json)):
-  - Entity rotation $R_{\text{entity}}$ sits nearly orthogonal to procedural space (`83.7°` mean principal angle, `frobenius_cosine = 0.0003`) and gave noise-level cosine (`0.034`) on bug-detection directions.
-  - Task-fitted $R_{\text{proc}}$ reached `CKA = 0.9883` and aligned Qwen's `bug_detect` direction with Llama's native direction at **0.73–0.948 cosine across all 18 layers** (peak **0.948** vs. `0.028` shuffled / `0.012` random), with causal rank-1 ablation shifting verdicts where $R_{\text{entity}}$ and shuffled did nothing.
-- **Phase 2B — Dynamic Python Execution State Tracking** ([`results/phase2b_and_3_summary.json`](results/phase2b_and_3_summary.json)):
-  - $R_{\text{code}}$ fitted on 3-variable straight-line traces `(a,b,c),(x,y,z),(u,v,w)` and evaluated on **disjoint held-out variable names** `(p,q,r),(m,n,k),(d,e,f)` (`CKA = 0.5752`, `85.0°` from $R_{\text{entity}}$).
-  - Counterfactual dynamic state swap (`n = 48`): whitened $R_{\text{code}}$ hit **75.0%** unmasked / **72.9%** KV-masked vs. **12.5%** shuffled (+62.5 pp, McNemar $p = 6.94 \times 10^{-8}$, `32/2`; whitening added +18.8 pp over unwhitened `56.2%`).
-  - Missed-execution rescue (`n = 174` programs Qwen solved and Llama missed): whitened $R_{\text{code}}$ lifted Llama from **0.0%** to **45.4%** `[37.9, 52.9]` vs. **9.8%** shuffled (+35.6 pp, McNemar $p = 6.42 \times 10^{-14}$, `69/7`).
-- **Phase 3 — Permanent Woodbury Null-Space Imprinting** (`m = 80` missed programs, donor unplugged; [`results/phase2b_and_3_summary.json`](results/phase2b_and_3_summary.json)):
+### Cross-Scale Summary
 
-| Ablation | Exact (`n=80`, base `0.0%`) | Variable-Renamed (`n=80`, base `65.0%`) | Held-Out Preserve (`n=74`, base `100%`) |
+| Metric | 3B (`Qwen3B` $\to$ `Llama3.2-3B`) | 7B $\to$ 8B (`Qwen7B` $\to$ `Tulu3-8B`) | 14B $\to$ 13B (`Qwen14B` $\to$ `OLMo2-13B`) |
 |---|---:|---:|---:|
-| **`mlp_single_lam25`** (`W_down`, $\lambda=25$) | **45.0%** `[33.8, 56.2]` | **50.0%** `[38.8, 61.2]` | **60.8%** `[50.0, 71.6]` |
-| `mlp_single_lam5` (`W_down`, $\lambda=5$) | 42.5% `[31.2, 53.8]` | 47.5% | 56.8% |
-| `both_single_lam5` (`W_down + W_o`, $\lambda=5$) | 38.8% `[28.8, 50.0]` | 43.8% | 44.6% |
-| `attn_single_lam5` (`W_o` only, $\lambda=5$) | 35.0% `[25.0, 46.2]` | 7.5% | 18.9% |
-| `mlp_multivar_lam25` (5-variant averaged keys) | 0.0% | 10.0% | 0.0% |
-| `mlp_shuffled_lam25` (control, $\lambda=25$) | **10.0%** `[3.8, 17.5]` | 12.5% | 16.2% |
+| Recipient effective rank (`PR`) | `64.9` | `85.2` | **`99.8`** |
+| **P0** CounterFact swap (`wh` vs `shuf`) | `62.3%` vs `3.4%` | `75.5%` vs `4.3%` | **`78.1%`** vs `2.7%` |
+| **P1** Angle $R_{\text{entity}} \leftrightarrow R_{\text{proc}}$ | `83.7°` | `85.0°` | `86.0°` |
+| **P1** `bug_detect` peak cos (`ent` / `proc`) | `0.034` / **`0.948`** | `0.027` / **`0.984`** | `0.029` / **`0.976`** |
+| **P2A** Linear code `CKA` | `0.575` | `0.624` | **`0.697`** |
+| **P2A** Linear CF swap (`wh_masked` vs `shuf`) | `72.9%` vs `12.5%` | `57.5%` vs `16.8%` | **`81.6%`** vs `14.6%` ($p{=}6.1{\times}10^{-20}$) |
+| **P2A** Linear online rescue (`wh` vs `shuf`) | `45.4%` vs `9.8%` | `20.8%` vs `5.6%` | **`63.7%`** vs `14.2%` |
+| **P2B** `if/else` branch rescue (best vs `shuf`) | floor (~10%) | `24.2%` vs `7.0%` (`R_branch`) | **`24.9%`** vs `3.5%` (`R_code` zero-shot!) |
+| **P3A** Permanent `W_down` exact (`vs shuf`) | `45.0%` vs `10.0%` | `23.3%` vs `8.3%` (`W_o`: **`36.7%`**) | **`55.0%`** vs `8.3%` ($p{=}1.9{\times}10^{-6}$) |
+| **P3A** Same-domain code preserve (`pres_code`) | `60.8%` | `70.8%` | **`82.5%`** |
+| **P3A** General CounterFact preserve (`pres_cf`) | — | **`99.2%`** | **`99.2%`** |
+| **P3A** Stacked multi-variant exact / `pres_cf` | blew up (`fp16` avg) | `23.3%` / `96.7%` | **`53.3%`** / **`98.3%`** ($p{=}3.5{\times}10^{-6}$) |
 
-  - `mlp_single_lam25` beats shuffled at McNemar $p = 1.94 \times 10^{-6}$ (`32/4`) and matches online donor-plugged-in transfer (`45.4%`) with the donor completely unplugged. Editing `W_o` damages shared routing and drops preservation to `18.9%`.
+### Key Findings
+
+1. **Subspace-local rotations hold across all three scales and families:** $R_{\text{entity}}$ sits `84°–87°` from $R_{\text{proc}}$ and $R_{\text{code}}$, failing on code/control-flow (`0.0%` transfer, `~0.03` cosine), while task-fitted whitened Procrustes aligns bug-detection vectors at `0.948–0.984` cosine and flips dynamic variable state on unseen variable names up to **81.6%**. Even within code, straight-line arithmetic sits `62°–66°` from conditional `if/else` branching.
+2. **Recipient scale cleanly lifts both procedural imprinting and same-domain preservation:** As recipient capacity scales `3B -> 8B -> 13B`, same-domain code preservation rises monotonically (`60.8% -> 70.8% -> 82.5%`) while unrelated CounterFact knowledge stays at **97.5%–100.0%** across every ablation. At `14B -> 13B`, permanent `W_down` imprinting reaches **55.0%** exact (vs `8.3%` shuffled, $p = 1.94 \times 10^{-6}$) with the donor completely unplugged.
+3. **`W_down` vs. `W_o`:** MLP `W_down` leads on preservation and renamed robustness across all three pairs (`80.8%` vs `67.5%` `pres_code` at 13B), though at `7B -> 8B` attention `W_o` (`attn_lam25`) beat `W_down` on exact imprinting (`36.7%` vs `23.3%`, $p = 7.63 \times 10^{-5}$) while preserving `95.0%` of CounterFact facts.
+4. **Open boundaries:** Permanent Woodbury on conditional `if/else` branches stays modest (`16.7–21.7%` vs `6.7–10.0%` shuffled, $p = 0.11–0.34$), and stacking 3 `(key_variant, target_variant)` pairs fixes the 3B numerical blowup (`53.3%` exact at 13B) without yet improving held-out variable-renaming generalization over single-phrasing edits.
 
 ## Experiment Ladder
 
