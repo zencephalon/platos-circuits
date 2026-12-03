@@ -168,12 +168,18 @@ def load_map_bank(path: str | Path) -> Dict[int, WhitenedProcrustesMap]:
     return {int(k): WhitenedProcrustesMap.from_state_dict(v) for k, v in payload.items()}
 
 
-def random_orthogonal_map(d_a: int, d_b: int, seed: int = 42) -> torch.Tensor:
+def random_orthogonal_map(
+    d_a: int,
+    d_b: int,
+    seed: int = 42,
+    device: Optional[str] = None,
+) -> torch.Tensor:
     """Return a random semi-orthogonal matrix [d_A, d_B] for control baselines."""
-    g = torch.Generator().manual_seed(seed)
-    m = torch.randn((d_a, d_b), generator=g, dtype=torch.float32)
+    dev = _default_device(device)
+    g = torch.Generator(device=dev).manual_seed(seed)
+    m = torch.randn((d_a, d_b), generator=g, dtype=torch.float32, device=dev)
     u, _, vt = torch.linalg.svd(m, full_matrices=False)
-    return u @ vt
+    return (u @ vt).cpu()
 
 
 @torch.inference_mode()
@@ -230,10 +236,12 @@ def principal_angles(
     M1: torch.Tensor,
     M2: torch.Tensor,
     k: int = 32,
+    device: Optional[str] = None,
 ) -> Dict[str, float]:
     """Compare alignment between two linear maps [d_A, d_B] via cosine similarity & top-k principal angles."""
-    A = M1.double().cpu()
-    B = M2.double().cpu()
+    dev = _default_device(device)
+    A = M1.to(device=dev, dtype=torch.float64)
+    B = M2.to(device=dev, dtype=torch.float64)
     frob_cos = float(((A * B).sum() / (A.norm() * B.norm() + 1e-12)).item())
 
     # Compare right singular subspaces (recipient-side image of top-k modes)
@@ -243,7 +251,7 @@ def principal_angles(
     q1 = vt1[:kk].T
     q2 = vt2[:kk].T
     sv = torch.linalg.svdvals(q1.T @ q2).clamp(-1.0, 1.0)
-    angles_deg = torch.rad2deg(torch.acos(sv)).numpy()
+    angles_deg = torch.rad2deg(torch.acos(sv)).cpu().numpy()
 
     return {
         "frobenius_cosine": frob_cos,
