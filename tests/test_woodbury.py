@@ -54,6 +54,18 @@ def test_woodbury_preserves_background_null_space():
     assert edit_err < 0.20
 
 
+def test_woodbury_stacked_multivariant_hits_all_variants():
+    g = torch.Generator().manual_seed(123)
+    m, k_vars, n_bg, d_in, d_out = 6, 3, 25, 128, 32
+    K_stacked = torch.randn((m * k_vars, d_in), generator=g)
+    R_stacked = torch.randn((m * k_vars, d_out), generator=g)
+    K_bg = torch.randn((n_bg, d_in), generator=g)
+
+    dW = solve_woodbury_update(K_stacked, R_stacked, K_bg, lam=10.0, eye_frac=0.01, device="cpu")
+    rel_err = ((dW @ K_stacked.T) - R_stacked.T).norm() / R_stacked.T.norm()
+    assert rel_err < 0.20
+
+
 def test_remove_direction_rank1_ablation():
     g = torch.Generator().manual_seed(7)
     W = torch.randn((32, 64), generator=g)
