@@ -235,55 +235,64 @@ def main(out_path: Path = Path("/content/phase2b_and_3_summary.json")) -> dict:
         )
 
         abls = {}
-        for cname, mode, tgt_H, vg in [
-            ("mlp_single", "mlp", target_H, None),
-            ("attn_single", "attn", target_H, None),
-            ("both_single", "both", target_H, None),
-            ("mlp_multivariant", "mlp", target_H, vgroups),
-            ("both_multivariant", "both", target_H, vgroups),
-            ("mlp_shuffled_ctrl", "mlp", target_H_shuf, None),
+        for cname, mode, tgt_H, vg, lam_v, beta_v in [
+            ("mlp_single_lam5",   "mlp",  target_H,      None,    5.0,  0.8),
+            ("mlp_single_lam25",  "mlp",  target_H,      None,    25.0, 0.8),
+            ("attn_single_lam5",  "attn", target_H,      None,    5.0,  0.8),
+            ("both_single_lam5",  "both", target_H,      None,    5.0,  0.8),
+            ("mlp_multivar_lam25","mlp",  target_H,      vgroups, 25.0, 0.5),
+            ("mlp_shuffled_lam5", "mlp",  target_H_shuf, None,    5.0,  0.8),
+            ("mlp_shuffled_lam25","mlp",  target_H_shuf, None,    25.0, 0.8),
         ]:
-            print(f"[P3] Running ablation: {cname} (mode={mode})...", flush=True)
-            snap = woodbury_consolidate(
-                lm_b,
-                edit_texts=edit_texts,
-                target_H_by_layer=tgt_H,
-                K_bg_mlp_by_layer=K_bg_mlp,
-                K_bg_attn_by_layer=K_bg_attn,
-                edit_layers=layers_b,
-                mode=mode,
-                lam=5.0,
-                beta=0.8,
-                eye_frac=0.05,
-                variant_text_groups=vg,
-            )
+            print(f"[P3] Running ablation: {cname} (mode={mode}, lam={lam_v}, beta={beta_v})...", flush=True)
+            snap = None
             try:
+                snap = woodbury_consolidate(
+                    lm_b,
+                    edit_texts=edit_texts,
+                    target_H_by_layer=tgt_H,
+                    K_bg_mlp_by_layer=K_bg_mlp,
+                    K_bg_attn_by_layer=K_bg_attn,
+                    edit_layers=layers_b,
+                    mode=mode,
+                    lam=lam_v,
+                    beta=beta_v,
+                    eye_frac=0.05,
+                    variant_text_groups=vg,
+                )
                 h_ex, _, _ = lm_b.eval_next_token(edit_texts, edit_tgts, batch_size=32)
                 h_rn, _, _ = lm_b.eval_next_token(ren_texts, ren_tgts, batch_size=32)
                 h_pr, _, _ = lm_b.eval_next_token(pres_texts, pres_tgts, batch_size=32)
+                abls[cname] = {
+                    "exact": bootstrap_ci(h_ex),
+                    "renamed": bootstrap_ci(h_rn),
+                    "preserve": bootstrap_ci(h_pr),
+                    "exact_hits": h_ex.astype(int).tolist(),
+                    "renamed_hits": h_rn.astype(int).tolist(),
+                }
+                print(
+                    f"  [{cname:19s}] exact={h_ex.mean()*100:5.1f}% | "
+                    f"renamed={h_rn.mean()*100:5.1f}% | preserve={h_pr.mean()*100:5.1f}%",
+                    flush=True,
+                )
+            except Exception as exc:
+                print(f"  [{cname:19s}] FAILED: {exc}", flush=True)
+                abls[cname] = {"error": str(exc)}
             finally:
-                restore_weights(lm_b, snap)
-            abls[cname] = {
-                "exact": bootstrap_ci(h_ex),
-                "renamed": bootstrap_ci(h_rn),
-                "preserve": bootstrap_ci(h_pr),
-                "exact_hits": h_ex.astype(int).tolist(),
-                "renamed_hits": h_rn.astype(int).tolist(),
-            }
-            print(
-                f"  [{cname:18s}] exact={h_ex.mean()*100:5.1f}% | "
-                f"renamed={h_rn.mean()*100:5.1f}% | preserve={h_pr.mean()*100:5.1f}%",
-                flush=True,
-            )
+                if snap is not None:
+                    restore_weights(lm_b, snap)
 
-        p_ms, wm, lm_ = exact_mcnemar_p(abls["mlp_single"]["exact_hits"], abls["mlp_shuffled_ctrl"]["exact_hits"])
-        p_as, wa, la_ = exact_mcnemar_p(abls["attn_single"]["exact_hits"], abls["mlp_shuffled_ctrl"]["exact_hits"])
-        p_bm, wb, lb_ = exact_mcnemar_p(abls["both_single"]["exact_hits"], abls["mlp_single"]["exact_hits"])
-        print(
-            f"[P3] MLP vs Shuf p={p_ms:.2e} ({wm}/{lm_}) | "
-            f"Attn vs Shuf p={p_as:.2e} ({wa}/{la_}) | Both vs MLP p={p_bm:.2e} ({wb}/{lb_})",
-            flush=True,
-        )
+        mcn = {}
+        for k_a, k_b, label in [
+            ("mlp_single_lam5", "mlp_shuffled_lam5", "mlp5_vs_shuf5"),
+            ("mlp_single_lam25", "mlp_shuffled_lam25", "mlp25_vs_shuf25"),
+            ("attn_single_lam5", "mlp_shuffled_lam5", "attn5_vs_shuf5"),
+            ("both_single_lam5", "mlp_single_lam5", "both5_vs_mlp5"),
+        ]:
+            if "exact_hits" in abls.get(k_a, {}) and "exact_hits" in abls.get(k_b, {}):
+                p, w, l = exact_mcnemar_p(abls[k_a]["exact_hits"], abls[k_b]["exact_hits"])
+                mcn[label] = {"p": p, "win": w, "lose": l}
+                print(f"[P3] McNemar {label:16s}: p={p:.2e} ({w}/{l})", flush=True)
         p3_out = {
             "skipped": False,
             "m": m,
@@ -291,10 +300,11 @@ def main(out_path: Path = Path("/content/phase2b_and_3_summary.json")) -> dict:
             "n_bg": len(bg_texts),
             "base_exact": float(base_ex.mean()),
             "base_renamed": float(base_rn.mean()),
-            "ablations": {k: {mk: v[mk] for mk in ("exact", "renamed", "preserve")} for k, v in abls.items()},
-            "mcnemar_mlp_vs_shuf": {"p": p_ms, "win": wm, "lose": lm_},
-            "mcnemar_attn_vs_shuf": {"p": p_as, "win": wa, "lose": la_},
-            "mcnemar_both_vs_mlp": {"p": p_bm, "win": wb, "lose": lb_},
+            "ablations": {
+                k: ({mk: v[mk] for mk in ("exact", "renamed", "preserve")} if "exact" in v else v)
+                for k, v in abls.items()
+            },
+            "mcnemar": mcn,
         }
 
     lm_b.free()

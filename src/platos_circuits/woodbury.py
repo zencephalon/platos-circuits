@@ -50,9 +50,12 @@ def solve_woodbury_update(
     dev = torch.device(device) if device is not None else torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
-    Ke = K_edit.to(device=dev, dtype=torch.float32).T          # [d_in, m]
-    R = residual_gap.to(device=dev, dtype=torch.float32).T     # [d_out, m]
-    Kbg = K_bg.to(device=dev, dtype=torch.float32).T           # [d_in, N_bg]
+    Ke = K_edit.to(device=dev, dtype=torch.float64).T          # [d_in, m]
+    R = residual_gap.to(device=dev, dtype=torch.float64).T     # [d_out, m]
+    Kbg = K_bg.to(device=dev, dtype=torch.float64).T           # [d_in, N_bg]
+
+    if not (torch.isfinite(Ke).all() and torch.isfinite(R).all() and torch.isfinite(Kbg).all()):
+        raise ValueError("Non-finite values in Woodbury inputs (likely fp16 activation overflow)")
 
     n_bg = max(1, Kbg.shape[1])
     B_mat = Kbg / np.sqrt(float(n_bg))                         # [d_in, N_bg]
@@ -65,7 +68,7 @@ def solve_woodbury_update(
     rhs = A.T @ Ke                                             # [m + N_bg, m]
     X = torch.linalg.solve(G, rhs)                             # [m + N_bg, m]
     Z = (Ke - A @ X) / mu                                      # [d_in, m]
-    dW = R @ Z.T                                               # [d_out, d_in]
+    dW = (R @ Z.T).float()                                     # [d_out, d_in]
     return dW.cpu()
 
 
@@ -155,46 +158,50 @@ def woodbury_consolidate(
     )
     snap = snapshot_weights(lm, edit_layers, targets=active_targets)
 
-    for l_idx in edit_layers:
-        H_tgt = target_H_by_layer[l_idx].float()
+    try:
+        for l_idx in edit_layers:
+            H_tgt = target_H_by_layer[l_idx].float()
 
-        for tgt in active_targets:
-            if variant_text_groups is not None:
-                # Average keys over prompt/variable variants for paraphrase-robust imprinting
-                flat_texts: List[str] = []
-                group_sizes: List[int] = []
-                for grp in variant_text_groups:
-                    flat_texts.extend(grp)
-                    group_sizes.append(len(grp))
-                K_flat, _ = lm.extract_layer_keys_and_resid(flat_texts, l_idx, target=tgt)
-                K_list = []
-                cursor = 0
-                for gsz in group_sizes:
-                    K_list.append(K_flat[cursor : cursor + gsz].mean(dim=0))
-                    cursor += gsz
-                K_edit = torch.stack(K_list, dim=0)
-                _, H_curr = lm.extract_layer_keys_and_resid(
-                    edit_texts, l_idx, target=tgt, positions=positions
+            for tgt in active_targets:
+                if variant_text_groups is not None:
+                    # Average keys over prompt/variable variants for paraphrase-robust imprinting
+                    flat_texts: List[str] = []
+                    group_sizes: List[int] = []
+                    for grp in variant_text_groups:
+                        flat_texts.extend(grp)
+                        group_sizes.append(len(grp))
+                    K_flat, _ = lm.extract_layer_keys_and_resid(flat_texts, l_idx, target=tgt)
+                    K_list = []
+                    cursor = 0
+                    for gsz in group_sizes:
+                        K_list.append(K_flat[cursor : cursor + gsz].mean(dim=0))
+                        cursor += gsz
+                    K_edit = torch.stack(K_list, dim=0)
+                    _, H_curr = lm.extract_layer_keys_and_resid(
+                        edit_texts, l_idx, target=tgt, positions=positions
+                    )
+                else:
+                    K_edit, H_curr = lm.extract_layer_keys_and_resid(
+                        edit_texts, l_idx, target=tgt, positions=positions
+                    )
+
+                scale_beta = beta
+                if mode == "both":
+                    scale_beta = beta * (attn_share if tgt == "attn" else 1.0)
+
+                gap = scale_beta * (H_tgt - H_curr)
+                K_bg = K_bg_mlp_by_layer[l_idx] if tgt == "mlp" else K_bg_attn_by_layer[l_idx]
+                dW = solve_woodbury_update(
+                    K_edit=K_edit,
+                    residual_gap=gap,
+                    K_bg=K_bg,
+                    lam=lam,
+                    eye_frac=eye_frac,
                 )
-            else:
-                K_edit, H_curr = lm.extract_layer_keys_and_resid(
-                    edit_texts, l_idx, target=tgt, positions=positions
-                )
-
-            scale_beta = beta
-            if mode == "both":
-                scale_beta = beta * (attn_share if tgt == "attn" else 1.0)
-
-            gap = scale_beta * (H_tgt - H_curr)
-            K_bg = K_bg_mlp_by_layer[l_idx] if tgt == "mlp" else K_bg_attn_by_layer[l_idx]
-            dW = solve_woodbury_update(
-                K_edit=K_edit,
-                residual_gap=gap,
-                K_bg=K_bg,
-                lam=lam,
-                eye_frac=eye_frac,
-            )
-            w_param = _target_module(lm.blocks[l_idx], tgt).weight
-            w_param.data.add_(dW.to(device=w_param.device, dtype=w_param.dtype))
+                w_param = _target_module(lm.blocks[l_idx], tgt).weight
+                w_param.data.add_(dW.to(device=w_param.device, dtype=w_param.dtype))
+    except Exception:
+        restore_weights(lm, snap)
+        raise
 
     return snap
